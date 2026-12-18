@@ -33,6 +33,18 @@ openorigin record fine_tuning \
   --meta framework=pytorch --meta epochs=3 --config training.json
 ```
 
+Use `--json` when another program or script needs to consume the created event:
+
+```bash
+openorigin record fine_tuning \
+  -i <base-id> -i <dataset-id> -o <tuned-id> \
+  --meta framework=pytorch --meta epochs=3 --config training.json --json
+```
+
+Without `--json`, the command keeps its human-readable output. With it, OpenOrigin
+prints the created transformation event as JSON, including its ID, type, input and output
+artifact IDs, and metadata.
+
 `--meta` values are parsed as JSON when possible, otherwise kept as text. Metadata is
 stored verbatim and included in exports, so **never put credentials in it**.
 
@@ -60,7 +72,6 @@ script. `--path` checks a copy somewhere else.
 - **Metadata is not overwritten.** Re-scanning can fill blank fields but not replace values.
 - **Events cannot yet be edited or deleted.** Check IDs before recording.
 - **The database is per folder** by default. Use `OPENORIGIN_DB` to share one.
-
 
 ## Evidence format and verification
 

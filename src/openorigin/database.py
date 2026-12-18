@@ -187,3 +187,109 @@ def all_events(connection: sqlite3.Connection) -> list[TransformationEvent]:
         data["outputs"] = endpoints.get((data["id"], "output"), [])
         events.append(TransformationEvent.model_validate(data))
     return events
+
+
+def history_events(connection: sqlite3.Connection, artifact_id: str) -> list[TransformationEvent]:
+    """Load only events in an artifact's lineage and its direct evaluations."""
+    rows = connection.execute(
+        """
+        WITH RECURSIVE related(event_id) AS (
+            SELECT event_id
+            FROM event_artifacts
+            WHERE artifact_id = ? AND direction = 'output'
+            UNION
+            SELECT producer.event_id
+            FROM related AS current
+            JOIN event_artifacts AS consumed
+              ON consumed.event_id = current.event_id AND consumed.direction = 'input'
+            JOIN event_artifacts AS producer
+              ON producer.artifact_id = consumed.artifact_id
+             AND producer.direction = 'output'
+        ),
+        selected(event_id) AS (
+            SELECT event_id FROM related
+            UNION
+            SELECT ea.event_id
+            FROM event_artifacts AS ea
+            JOIN events AS e ON e.id = ea.event_id
+            WHERE ea.artifact_id = ?
+              AND ea.direction = 'input'
+              AND e.event_type = 'evaluation'
+        )
+        SELECT e.*, ea.artifact_id, ea.direction
+        FROM events AS e
+        JOIN selected AS s ON s.event_id = e.id
+        LEFT JOIN event_artifacts AS ea ON ea.event_id = e.id
+        ORDER BY e.recorded_at, e.id, ea.artifact_id, ea.direction
+        """,
+        (artifact_id, artifact_id),
+    )
+    return _events_from_endpoint_rows(rows)
+
+
+def downstream_events(
+    connection: sqlite3.Connection, artifact_id: str
+) -> list[TransformationEvent]:
+    """Load only events reachable downstream from an artifact."""
+    rows = connection.execute(
+        """
+        WITH RECURSIVE related(event_id) AS (
+            SELECT event_id
+            FROM event_artifacts
+            WHERE artifact_id = ? AND direction = 'input'
+            UNION
+            SELECT consumer.event_id
+            FROM related AS current
+            JOIN event_artifacts AS produced
+              ON produced.event_id = current.event_id AND produced.direction = 'output'
+            JOIN event_artifacts AS consumer
+              ON consumer.artifact_id = produced.artifact_id
+             AND consumer.direction = 'input'
+        )
+        SELECT e.*, ea.artifact_id, ea.direction
+        FROM events AS e
+        JOIN related AS r ON r.event_id = e.id
+        LEFT JOIN event_artifacts AS ea ON ea.event_id = e.id
+        ORDER BY e.recorded_at, e.id, ea.artifact_id, ea.direction
+        """,
+        (artifact_id,),
+    )
+    return _events_from_endpoint_rows(rows)
+
+
+def artifacts_by_ids(connection: sqlite3.Connection, identifiers: set[str]) -> tuple[Artifact, ...]:
+    """Fetch only the requested artifacts, avoiding a full-table scan."""
+    if not identifiers:
+        return ()
+    artifacts: list[Artifact] = []
+    ids = sorted(identifiers)
+    for start in range(0, len(ids), 900):
+        batch = ids[start : start + 900]
+        placeholders = ", ".join("?" for _ in batch)
+        rows = connection.execute(f"SELECT * FROM artifacts WHERE id IN ({placeholders})", batch)
+        artifacts.extend(Artifact.model_validate(dict(row)) for row in rows)
+    return tuple(sorted(artifacts, key=lambda item: (item.created_at, item.id)))
+
+
+def _events_from_endpoint_rows(rows: Iterator[sqlite3.Row]) -> list[TransformationEvent]:
+    events: dict[str, dict[str, object]] = {}
+    endpoints: dict[tuple[str, str], list[str]] = {}
+    for row in rows:
+        event_id = row["id"]
+        if event_id not in events:
+            data = dict(row)
+            data.pop("artifact_id")
+            data.pop("direction")
+            data["metadata"] = json.loads(data["metadata"])
+            events[event_id] = data
+        artifact_id = row["artifact_id"]
+        direction = row["direction"]
+        if artifact_id is not None and direction is not None:
+            endpoints.setdefault((event_id, direction), []).append(artifact_id)
+
+    result = []
+    for event_id, data in events.items():
+        data["inputs"] = endpoints.get((event_id, "input"), [])
+        data["outputs"] = endpoints.get((event_id, "output"), [])
+        result.append(TransformationEvent.model_validate(data))
+    return result

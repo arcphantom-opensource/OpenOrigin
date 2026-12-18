@@ -222,12 +222,8 @@ def test_invalid_artifact_type_filter_sdk(origin):
 
 
 def test_record_json_output():
-    base_id = json.loads(
-        run("register", "base-model", "--type", "model", "--json").stdout
-    )["id"]
-    output_id = json.loads(
-        run("register", "tuned-model", "--type", "model", "--json").stdout
-    )["id"]
+    base_id = json.loads(run("register", "base-model", "--type", "model", "--json").stdout)["id"]
+    output_id = json.loads(run("register", "tuned-model", "--type", "model", "--json").stdout)["id"]
 
     event = json.loads(
         run(

@@ -43,7 +43,7 @@ def record_event(
 
 def get_history(connection: sqlite3.Connection, identifier: str) -> History:
     artifact = resolve_artifact(connection, identifier)
-    graph = ProvenanceGraph(database.all_events(connection))
+    graph = ProvenanceGraph(database.history_events(connection, artifact.id))
     return History(
         artifact=artifact,
         ancestors=_select(connection, graph.ancestors(artifact.id)),
@@ -54,7 +54,7 @@ def get_history(connection: sqlite3.Connection, identifier: str) -> History:
 def get_impact(connection: sqlite3.Connection, identifier: str) -> ImpactReport:
     """Report what is *recorded* as downstream. Unrecorded uses cannot be detected."""
     artifact = resolve_artifact(connection, identifier)
-    graph = ProvenanceGraph(database.all_events(connection))
+    graph = ProvenanceGraph(database.downstream_events(connection, artifact.id))
     return ImpactReport(
         source=artifact,
         artifacts=_select(connection, graph.descendants(artifact.id)),
@@ -63,4 +63,4 @@ def get_impact(connection: sqlite3.Connection, identifier: str) -> ImpactReport:
 
 
 def _select(connection: sqlite3.Connection, identifiers: set[str]) -> tuple[Artifact, ...]:
-    return tuple(a for a in database.all_artifacts(connection) if a.id in identifiers)
+    return database.artifacts_by_ids(connection, identifiers)

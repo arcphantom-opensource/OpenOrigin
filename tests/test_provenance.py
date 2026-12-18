@@ -122,3 +122,44 @@ def test_evidence_verification_detects_manifest_tampering(origin, model_dir):
     content = {key: document[key] for key in ("subject", "artifacts", "events")}
     document["content_sha256"] = sha256_bytes(canonical_json(content))
     assert not verify_evidence_document(document)
+
+def test_targeted_history_preserves_complete_multi_output_event(origin):
+    source = origin.register("source", artifact_type="dataset")
+    first = origin.register("first", artifact_type="model")
+    second = origin.register("second", artifact_type="model")
+    unrelated_input = origin.register("unrelated-input", artifact_type="dataset")
+    unrelated_output = origin.register("unrelated-output", artifact_type="model")
+
+    origin.record_transformation(
+        "training",
+        input_artifacts=[source.id],
+        output_artifact=[first.id, second.id],
+    )
+    origin.record_transformation(
+        "training", input_artifacts=unrelated_input.id, output_artifact=unrelated_output.id
+    )
+
+    history = origin.history(first.id)
+    assert [event.event_type for event in history.events] == ["training"]
+    assert set(history.events[0].inputs) == {source.id}
+    assert set(history.events[0].outputs) == {first.id, second.id}
+    assert unrelated_output.id not in {item.id for item in history.ancestors}
+
+
+def test_targeted_impact_follows_all_outputs(origin):
+    source = origin.register("source", artifact_type="dataset")
+    first = origin.register("first", artifact_type="model")
+    second = origin.register("second", artifact_type="model")
+    final = origin.register("final", artifact_type="model")
+
+    origin.record_transformation(
+        "training",
+        input_artifacts=source.id,
+        output_artifact=[first.id, second.id],
+    )
+    origin.record_transformation("conversion", input_artifacts=second.id, output_artifact=final.id)
+
+    report = origin.impact(source.id)
+    assert {item.id for item in report.artifacts} == {first.id, second.id, final.id}
+    assert [event.event_type for event in report.events] == ["training", "conversion"]
+    assert set(report.events[0].outputs) == {first.id, second.id}

@@ -5,9 +5,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 from openorigin import OpenOrigin
 
-SCHEMA_PATH = (
-    Path(__file__).parents[1] / "src" / "openorigin" / "evidence-v0.1.schema.json"
-)
+SCHEMA_PATH = Path(__file__).parents[1] / "src" / "openorigin" / "evidence-v0.1.schema.json"
 
 
 def test_evidence_export_matches_published_schema(tmp_path):

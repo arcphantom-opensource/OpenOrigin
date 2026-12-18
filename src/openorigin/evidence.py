@@ -12,8 +12,8 @@ from typing import Any
 
 from openorigin import database
 from openorigin.fingerprint import canonical_json, manifest_digest, sha256_bytes
-from openorigin.schemas import ArtifactKind, EntryType, FileRecord, UNHASHED_TYPES
 from openorigin.provenance import get_history
+from openorigin.schemas import UNHASHED_TYPES, ArtifactKind, EntryType, FileRecord
 
 EVIDENCE_FORMAT = "openorigin.evidence/v0.1"
 NOTICE = (

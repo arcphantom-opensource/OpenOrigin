@@ -4,8 +4,8 @@ Run after installing OpenOrigin:
     python examples/register_reference.py
 """
 
-from tempfile import TemporaryDirectory
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from openorigin import OpenOrigin
 

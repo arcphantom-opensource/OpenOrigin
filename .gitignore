@@ -32,6 +32,7 @@ venv/
 *.pkl
 *.bin
 evidence*.json
+!src/openorigin/evidence-v0.1.schema.json
 
 # Editors and OS
 .idea/
